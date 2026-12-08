@@ -24,8 +24,19 @@ export function parseCanvas(raw: string): CanvasData {
 	return { ...data, nodes: Array.isArray(data.nodes) ? data.nodes : [], edges: Array.isArray(data.edges) ? data.edges : [] };
 }
 
+/**
+ * Serializes in the same layout Obsidian writes: top-level keys indented with a
+ * tab, one compact item per line inside arrays, no trailing newline. Keeps diffs
+ * small when the vault is versioned.
+ */
 export function serializeCanvas(data: CanvasData): string {
-	return JSON.stringify(data, null, "\t");
+	const entries = Object.entries(data).map(([key, value]) => {
+		const name = JSON.stringify(key);
+		if (!Array.isArray(value) || value.length === 0) return `\t${name}:${JSON.stringify(value)}`;
+		const items = value.map((item) => `\t\t${JSON.stringify(item)}`).join(",\n");
+		return `\t${name}:[\n${items}\n\t]`;
+	});
+	return entries.length === 0 ? "{}" : `{\n${entries.join(",\n")}\n}`;
 }
 
 /** Paths of markdown notes placed on the canvas as file nodes (deduplicated, in order). */

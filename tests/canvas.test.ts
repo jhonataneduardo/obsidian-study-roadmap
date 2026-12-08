@@ -69,3 +69,37 @@ describe("recolorCanvasText", () => {
 		expect(out.customTopLevel).toBe(true);
 	});
 });
+
+describe("serializeCanvas", () => {
+	it("writes the same layout Obsidian does", () => {
+		const obsidian = [
+			"{",
+			'\t"nodes":[',
+			'\t\t{"id":"a","type":"file","file":"Roadmaps/M/Á.md","x":-500,"y":-720,"width":400,"height":400,"color":"5"},',
+			'\t\t{"id":"b","type":"text","text":"x\\ny","x":0,"y":0,"width":250,"height":60}',
+			"\t],",
+			'\t"edges":[',
+			'\t\t{"id":"e","fromNode":"b","fromSide":"right","toNode":"a","toSide":"left"}',
+			"\t]",
+			"}",
+		].join("\n");
+		expect(serializeCanvas(parseCanvas(obsidian))).toBe(obsidian);
+	});
+
+	it("writes empty arrays inline, like a new Obsidian canvas", () => {
+		expect(serializeCanvas(parseCanvas(""))).toBe('{\n\t"nodes":[],\n\t"edges":[]\n}');
+	});
+
+	it("keeps unknown top-level fields and round-trips", () => {
+		const data = canvas();
+		expect(parseCanvas(serializeCanvas(data))).toEqual(data);
+	});
+
+	it("only changes the recolored line", () => {
+		const before = serializeCanvas(canvas());
+		const after = recolorCanvasText(before, new Map([["Roadmaps/B/SQL.md", "2"]]))!;
+		const diff = after.split("\n").filter((line, i) => line !== before.split("\n")[i]);
+		expect(diff).toHaveLength(1);
+		expect(diff[0]).toContain('"color":"2"');
+	});
+});
