@@ -65,6 +65,9 @@
 			<header class="sr-area-header">
 				<h4>{area.name}</h4>
 				<span class="sr-area-total">{fmt(areaTotal)}</span>
+				<button class="clickable-icon" onclick={() => actions.newStep()} aria-label="New step">
+					<span use:icon={"plus"}></span>
+				</button>
 			</header>
 			<div class="sr-progress" title="{Math.round(area.progress * 100)}% done">
 				<div class="sr-progress-bar" style:width="{area.progress * 100}%"></div>
@@ -77,7 +80,7 @@
 			</div>
 
 			{#if area.steps.length === 0}
-				<p class="sr-muted">This canvas has no steps yet. Drag notes onto it.</p>
+				<p class="sr-muted">This canvas has no steps yet. Use + or drag notes onto it.</p>
 			{:else}
 				<ul class="sr-steps">
 					{#each area.steps as step (step.id)}
@@ -126,7 +129,10 @@
 			{/if}
 		</section>
 	{:else}
-		<p class="sr-muted sr-empty">Open an area canvas (or one of its notes) to see its roadmap here.</p>
+		<div class="sr-empty">
+			<p class="sr-muted">Open an area canvas (or one of its notes) to see its roadmap here.</p>
+			<button onclick={() => actions.newArea()}><span use:icon={"folder-plus"}></span> New area</button>
+		</div>
 	{/if}
 </div>
 
@@ -183,8 +189,11 @@
 	}
 	.sr-area-header {
 		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
+		gap: var(--size-4-2);
+		align-items: center;
+	}
+	.sr-area-header h4 {
+		flex: 1;
 	}
 	.sr-area-header h4 {
 		margin: 0;
@@ -250,5 +259,10 @@
 	}
 	.sr-empty {
 		padding: var(--size-4-2);
+	}
+	.sr-empty button {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--size-4-1);
 	}
 </style>

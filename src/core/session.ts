@@ -61,3 +61,20 @@ export function assertValidSession(value: unknown): asserts value is Session {
 export function isLongRunning(startIso: string, now: Date, thresholdSeconds: number): boolean {
 	return (now.getTime() - parseIso(startIso)) / 1000 > thresholdSeconds;
 }
+
+/**
+ * Stored sessions whose time range intersects the candidate's, any step.
+ * Touching ends (one ends exactly when the other starts) do not overlap.
+ * `excludeId` skips the session being edited.
+ */
+export function findOverlaps(
+	sessions: readonly Session[],
+	candidate: Pick<Session, "start" | "end">,
+	excludeId?: string,
+): Session[] {
+	const start = parseIso(candidate.start);
+	const end = parseIso(candidate.end);
+	return sessions
+		.filter((s) => s.id !== excludeId && parseIso(s.start) < end && start < parseIso(s.end))
+		.sort((a, b) => parseIso(a.start) - parseIso(b.start));
+}

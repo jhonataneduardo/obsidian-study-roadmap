@@ -214,3 +214,101 @@ export class ManualEntryModal extends Modal {
 		this.contentEl.empty();
 	}
 }
+
+/** Asks for a name, validating as the user types. Enter submits. */
+export class NamePromptModal extends Modal {
+	private value = "";
+	private errorEl!: HTMLElement;
+
+	constructor(
+		app: App,
+		private readonly title: string,
+		private readonly placeholder: string,
+		private readonly validate: (name: string) => string | null,
+		private readonly onSubmit: (name: string) => Promise<void>,
+	) {
+		super(app);
+	}
+
+	onOpen() {
+		this.setTitle(this.title);
+		new Setting(this.contentEl).setName("Name").addText((t) => {
+			t.setPlaceholder(this.placeholder).onChange((v) => {
+				this.value = v;
+				this.errorEl.setText("");
+			});
+			t.inputEl.addEventListener("keydown", (e) => {
+				if (e.key === "Enter") {
+					e.preventDefault();
+					void this.submit();
+				}
+			});
+			window.setTimeout(() => t.inputEl.focus(), 0);
+		});
+		this.errorEl = this.contentEl.createEl("p", { cls: "mod-warning" });
+		new Setting(this.contentEl).addButton((b) => b.setButtonText("Create").setCta().onClick(() => void this.submit()));
+	}
+
+	private async submit() {
+		const error = this.validate(this.value);
+		if (error) return this.errorEl.setText(error);
+		try {
+			await this.onSubmit(this.value.trim());
+			this.close();
+		} catch (e) {
+			this.errorEl.setText((e as Error).message);
+		}
+	}
+
+	onClose() {
+		this.contentEl.empty();
+	}
+}
+
+export interface OverlapRow {
+	title: string;
+	start: string;
+	end: string;
+}
+
+/** Lists the sessions a new/edited session overlaps. Resolves true to save anyway. */
+export function confirmOverlap(app: App, overlaps: OverlapRow[]): Promise<boolean> {
+	return new Promise((resolve) => {
+		let decided = false;
+		const modal = new (class extends Modal {
+			onOpen() {
+				this.setTitle("This overlaps other sessions");
+				this.contentEl.createEl("p", {
+					text: "The same time is already logged here, so it would be counted twice:",
+				});
+				const list = this.contentEl.createEl("ul");
+				for (const o of overlaps) {
+					list.createEl("li", { text: `${o.title}: ${formatRange(o.start, o.end)}` });
+				}
+				new Setting(this.contentEl)
+					.addButton((b) => b.setButtonText("Go back").onClick(() => this.decide(false)))
+					.addButton((b) => b.setButtonText("Save anyway").setWarning().onClick(() => this.decide(true)));
+			}
+			decide(value: boolean) {
+				decided = true;
+				resolve(value);
+				this.close();
+			}
+			onClose() {
+				this.contentEl.empty();
+				if (!decided) resolve(false);
+			}
+		})(app);
+		modal.open();
+	});
+}
+
+function formatRange(startIso: string, endIso: string): string {
+	const start = new Date(startIso);
+	const end = new Date(endIso);
+	const time: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+	const sameDay = start.toDateString() === end.toDateString();
+	return `${start.toLocaleDateString()} ${start.toLocaleTimeString([], time)} – ${
+		sameDay ? "" : end.toLocaleDateString() + " "
+	}${end.toLocaleTimeString([], time)}`;
+}

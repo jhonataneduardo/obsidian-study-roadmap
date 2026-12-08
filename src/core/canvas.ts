@@ -63,3 +63,27 @@ export function recolorCanvasText(raw: string, colors: ReadonlyMap<string, strin
 	const data = parseCanvas(raw);
 	return applyColors(data, colors) > 0 ? serializeCanvas(data) : null;
 }
+
+export const NEW_NODE = { width: 400, height: 400, gap: 80 };
+
+/**
+ * Where to put a new file node: to the right of the last file node added
+ * (roadmaps usually grow left to right), else of the rightmost node, else at the origin.
+ */
+export function nextNodePosition(data: CanvasData): { x: number; y: number } {
+	const placed = data.nodes.filter(
+		(n) => typeof n.x === "number" && typeof n.y === "number" && typeof n.width === "number",
+	) as (CanvasNode & { x: number; y: number; width: number })[];
+	if (placed.length === 0) return { x: 0, y: 0 };
+	const files = placed.filter((n) => n.type === "file");
+	const anchor = files.length > 0 ? files[files.length - 1] : placed.reduce((a, b) => (b.x + b.width > a.x + a.width ? b : a));
+	return { x: anchor.x + anchor.width + NEW_NODE.gap, y: anchor.y };
+}
+
+/** Appends a file node for `path` at the next position. Mutates `data`; returns the node. */
+export function addFileNode(data: CanvasData, path: string, id: string): CanvasNode {
+	const { x, y } = nextNodePosition(data);
+	const node: CanvasNode = { id, type: "file", file: path, x, y, width: NEW_NODE.width, height: NEW_NODE.height };
+	data.nodes.push(node);
+	return node;
+}

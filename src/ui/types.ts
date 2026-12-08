@@ -27,4 +27,6 @@ export interface PanelActions {
 	open(path: string): void;
 	setStatus(path: string, status: Status): void;
 	logTime(stepId: string | null): void;
+	newArea(): void;
+	newStep(): void;
 }

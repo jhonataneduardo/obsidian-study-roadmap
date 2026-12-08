@@ -1,12 +1,14 @@
 import { debounce, Notice, Plugin, TFile } from "obsidian";
 import { writable } from "svelte/store";
-import type { Status } from "./core/step";
+import { findOverlaps } from "./core/session";
+import { validateName, type Status } from "./core/step";
 import { StepRegistry } from "./core/step-registry";
 import { TimeLogStore } from "./core/time-log";
 import type { TimerState } from "./core/timer";
 import { RoadmapSync } from "./obsidian/roadmap-sync";
 import { StepFiles } from "./obsidian/steps";
-import { ManualEntryModal, StepPickerModal } from "./obsidian/modals";
+import { createArea, createStep } from "./obsidian/creation";
+import { confirmOverlap, ManualEntryModal, NamePromptModal, StepPickerModal } from "./obsidian/modals";
 import { buildPanelState, canvasForFile } from "./obsidian/panel-data";
 import { TimerController } from "./obsidian/timer-controller";
 import { VaultLogFs } from "./obsidian/vault-fs";
@@ -89,6 +91,23 @@ export default class StudyRoadmapPlugin extends Plugin {
 			id: "open-panel",
 			name: "Open roadmap panel",
 			callback: () => void this.openPanel(),
+		});
+
+		this.addCommand({
+			id: "new-area",
+			name: "New area…",
+			callback: () => this.newArea(),
+		});
+
+		this.addCommand({
+			id: "new-step",
+			name: "New step in this area…",
+			checkCallback: (checking) => {
+				const canvas = this.targetCanvas();
+				if (!canvas) return false;
+				if (!checking) this.newStep(canvas);
+				return true;
+			},
 		});
 
 		this.addCommand({
@@ -245,6 +264,12 @@ export default class StudyRoadmapPlugin extends Plugin {
 				if (file) void this.steps.setStatus(file, status);
 			},
 			logTime: (stepId) => this.openManualEntry(stepId),
+			newArea: () => this.newArea(),
+			newStep: () => {
+				const canvas = this.targetCanvas();
+				if (canvas) this.newStep(canvas);
+				else new Notice("Open an area canvas first.");
+			},
 		};
 	}
 
@@ -276,7 +301,42 @@ export default class StudyRoadmapPlugin extends Plugin {
 			new Notice("No roadmap steps yet. Place notes on an area canvas.");
 			return;
 		}
-		new ManualEntryModal(this.app, options, preselected, (session) => timer.addSession(session)).open();
+		new ManualEntryModal(this.app, options, preselected, async (session) => {
+			const overlaps = findOverlaps(this.store?.all() ?? [], session);
+			if (overlaps.length > 0) {
+				const rows = overlaps.map((o) => ({
+					title: this.registry?.get(o.stepId)?.title ?? this.steps.findById(o.stepId)?.basename ?? "Unknown step",
+					start: o.start,
+					end: o.end,
+				}));
+				if (!(await confirmOverlap(this.app, rows))) return false;
+			}
+			return timer.addSession(session);
+		}).open();
+	}
+
+	/** The area canvas "New step" adds to: the active one, else the one the panel shows. */
+	private targetCanvas(): TFile | null {
+		const active = this.app.workspace.getActiveFile();
+		if (active && active.extension === "canvas" && this.sync?.isAreaCanvas(active)) return active;
+		return this.panelCanvas;
+	}
+
+	private newArea() {
+		new NamePromptModal(this.app, "New area", "e.g. Backend", validateName, async (name) => {
+			const canvas = await createArea(this.app, this.settings.rootFolder, name);
+			await this.app.workspace.getLeaf(false).openFile(canvas);
+			this.panelCanvas = canvas;
+			this.refreshPanel();
+		}).open();
+	}
+
+	private newStep(canvas: TFile) {
+		new NamePromptModal(this.app, `New step in ${canvas.basename}`, "e.g. HTTP basics", validateName, async (title) => {
+			const note = await createStep(this.app, canvas, this.settings.rootFolder, title);
+			new Notice(`Added "${note.basename}" to ${canvas.basename}.`);
+			this.refreshPanel();
+		}).open();
 	}
 
 	/** A file that fails to parse pauses that feature instead of being overwritten. */

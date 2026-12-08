@@ -85,3 +85,28 @@ export function basename(path: string): string {
 function trimSlashes(path: string): string {
 	return path.replace(/^\/+|\/+$/g, "");
 }
+
+/** Characters Obsidian does not allow in file names (plus path separators). */
+const FORBIDDEN = /[\\/:*?"<>|#^[\]]/;
+
+/** Validates a name for an area folder or step note. Returns an error message or null. */
+export function validateName(name: string): string | null {
+	const trimmed = name.trim();
+	if (trimmed === "") return "Enter a name.";
+	if (FORBIDDEN.test(trimmed)) return 'Names cannot contain \\ / : * ? " < > | # ^ [ ]';
+	if (trimmed.startsWith(".")) return "Names cannot start with a dot.";
+	return null;
+}
+
+/** First "<base>.<ext>", "<base> 2.<ext>", ... for which `exists` is false. */
+export function uniquePath(folder: string, base: string, ext: string, exists: (path: string) => boolean): string {
+	const prefix = folder === "" ? "" : `${folder}/`;
+	let path = `${prefix}${base}.${ext}`;
+	for (let n = 2; exists(path); n++) path = `${prefix}${base} ${n}.${ext}`;
+	return path;
+}
+
+/** Initial content of a new step note. */
+export function newStepContent(id: string): string {
+	return `---\n${FM.id}: ${id}\n${FM.status}: todo\n---\n\n`;
+}
