@@ -1,4 +1,6 @@
 import { App, FuzzySuggestModal, Modal, Setting, TFile } from "obsidian";
+import { buildManualSession } from "../core/manual-entry";
+import type { NewSession } from "../core/session";
 import { formatDuration, toLocalIso } from "../core/time";
 
 /** Asks for an optional note when stopping the timer. Esc cancels (timer keeps running). */
@@ -131,5 +133,84 @@ export class StepPickerModal extends FuzzySuggestModal<StepChoice> {
 
 	onChooseItem(item: StepChoice): void {
 		this.onPick(item.file);
+	}
+}
+
+export interface ManualStepOption {
+	id: string;
+	title: string;
+}
+
+/**
+ * Logs time studied without the timer: step, date, optional start time, duration, note.
+ * With no start time the session is taken to have ended just now (today only).
+ */
+export class ManualEntryModal extends Modal {
+	private stepId: string;
+	private date = toLocalIso(new Date()).slice(0, 10);
+	private time = "";
+	private duration = "";
+	private note = "";
+	private errorEl!: HTMLElement;
+
+	constructor(
+		app: App,
+		private readonly options: ManualStepOption[],
+		preselected: string | null,
+		private readonly onSave: (session: NewSession) => Promise<boolean>,
+	) {
+		super(app);
+		this.stepId = preselected && options.some((o) => o.id === preselected) ? preselected : (options[0]?.id ?? "");
+	}
+
+	onOpen() {
+		this.setTitle("Log study time");
+		const { contentEl } = this;
+
+		new Setting(contentEl).setName("Step").addDropdown((dd) => {
+			for (const o of this.options) dd.addOption(o.id, o.title);
+			dd.setValue(this.stepId).onChange((v) => (this.stepId = v));
+		});
+		new Setting(contentEl).setName("Date").addText((t) => {
+			t.inputEl.type = "date";
+			t.setValue(this.date).onChange((v) => (this.date = v));
+		});
+		new Setting(contentEl)
+			.setName("Start time")
+			.setDesc("Leave empty if you just finished.")
+			.addText((t) => {
+				t.inputEl.type = "time";
+				t.onChange((v) => (this.time = v));
+			});
+		new Setting(contentEl)
+			.setName("Duration")
+			.setDesc("e.g. 45m, 1h30m, 1.5h, 1:30")
+			.addText((t) => {
+				t.setPlaceholder("45m").onChange((v) => (this.duration = v));
+				window.setTimeout(() => t.inputEl.focus(), 0);
+			});
+		new Setting(contentEl).setName("Note").addText((t) => t.setPlaceholder("Optional").onChange((v) => (this.note = v)));
+
+		this.errorEl = contentEl.createEl("p", { cls: "mod-warning" });
+		new Setting(contentEl).addButton((b) => b.setButtonText("Save").setCta().onClick(() => void this.submit()));
+		contentEl.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" && !(e.target instanceof HTMLSelectElement)) {
+				e.preventDefault();
+				void this.submit();
+			}
+		});
+	}
+
+	private async submit() {
+		const result = buildManualSession(this.stepId, this.date, this.time, this.duration, this.note, new Date());
+		if (typeof result === "string") {
+			this.errorEl.setText(result);
+			return;
+		}
+		if (await this.onSave(result)) this.close();
+	}
+
+	onClose() {
+		this.contentEl.empty();
 	}
 }

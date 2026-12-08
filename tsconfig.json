@@ -8,10 +8,10 @@
     "allowJs": true,
     "noImplicitAny": true,
     "strict": true,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "importHelpers": true,
     "isolatedModules": true,
     "lib": ["DOM", "ES2020"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte"]
 }

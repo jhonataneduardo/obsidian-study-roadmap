@@ -1,5 +1,6 @@
 import esbuild from "esbuild";
 import builtins from "builtin-modules";
+import esbuildSvelte from "esbuild-svelte";
 
 const prod = process.argv[2] === "production";
 
@@ -13,6 +14,9 @@ const ctx = await esbuild.context({
   sourcemap: prod ? false : "inline",
   treeShaking: true,
   outfile: "main.js",
+  mainFields: ["svelte", "browser", "module", "main"],
+  conditions: ["svelte", "browser"],
+  plugins: [esbuildSvelte({ compilerOptions: { css: "injected" } })],
 });
 
 if (prod) {

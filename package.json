@@ -8,13 +8,17 @@
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "builtin-modules": "^4.0.0",
     "esbuild": "^0.28.2",
+    "esbuild-svelte": "^0.9.5",
     "obsidian": "latest",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
     "tslib": "^2.8.0",
     "typescript": "^5.6.0",
     "vitest": "^5.1.2"

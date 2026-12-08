@@ -1,13 +1,18 @@
-import { Notice, Plugin, TFile } from "obsidian";
+import { debounce, Notice, Plugin, TFile } from "obsidian";
+import { writable } from "svelte/store";
+import type { Status } from "./core/step";
 import { StepRegistry } from "./core/step-registry";
 import { TimeLogStore } from "./core/time-log";
 import type { TimerState } from "./core/timer";
 import { RoadmapSync } from "./obsidian/roadmap-sync";
 import { StepFiles } from "./obsidian/steps";
-import { StepPickerModal } from "./obsidian/modals";
+import { ManualEntryModal, StepPickerModal } from "./obsidian/modals";
+import { buildPanelState, canvasForFile } from "./obsidian/panel-data";
 import { TimerController } from "./obsidian/timer-controller";
 import { VaultLogFs } from "./obsidian/vault-fs";
 import { DEFAULT_SETTINGS, StudyRoadmapSettings, timeLogDir } from "./settings";
+import { PANEL_VIEW_TYPE, PanelView } from "./ui/panel-view";
+import type { PanelActions, PanelState } from "./ui/types";
 
 /** Shape of the plugin's data.json. */
 interface PluginData {
@@ -25,11 +30,26 @@ export default class StudyRoadmapPlugin extends Plugin {
 	sync: RoadmapSync | null = null;
 	timer: TimerController | null = null;
 
+	/** What the sidebar panel shows; rebuilt (debounced) whenever something relevant changes. */
+	readonly panelModel = writable<PanelState>({
+		timer: null,
+		area: null,
+		timeFormat: DEFAULT_SETTINGS.timeFormat,
+		statusColors: DEFAULT_SETTINGS.statusColors,
+		trackingAvailable: true,
+	});
+	/** The area canvas the panel follows: the last one the user looked at. */
+	private panelCanvas: TFile | null = null;
+	readonly refreshPanel = debounce(() => void this.rebuildPanel(), 150, true);
+
 	async onload() {
 		await this.loadPluginData();
 		this.steps = new StepFiles(this.app);
 		const statusBarEl = this.addStatusBarItem();
 		statusBarEl.hide();
+
+		this.registerView(PANEL_VIEW_TYPE, (leaf) => new PanelView(leaf, this.panelModel, this.panelActions()));
+		this.addRibbonIcon("map", "Open study roadmap panel", () => void this.openPanel());
 
 		this.app.workspace.onLayoutReady(async () => {
 			const fs = new VaultLogFs(this.app.vault.adapter);
@@ -52,16 +72,35 @@ export default class StudyRoadmapPlugin extends Plugin {
 					statusBarEl,
 				);
 				this.registerInterval(window.setInterval(() => this.timer?.tick(), 1000));
+				this.register(this.timer.onChange(() => this.refreshPanel()));
 			}
+			this.followActiveFile();
 
 			await this.sync.syncAll();
 			if (this.store) await this.steps.refreshAllTimeSpent(this.store.all());
+			this.refreshPanel();
 		});
 
 		this.registerCommands();
 	}
 
 	private registerCommands() {
+		this.addCommand({
+			id: "open-panel",
+			name: "Open roadmap panel",
+			callback: () => void this.openPanel(),
+		});
+
+		this.addCommand({
+			id: "log-time",
+			name: "Log study time manually…",
+			checkCallback: (checking) => {
+				if (!this.timer) return false;
+				if (!checking) this.openManualEntry(this.steps.idOf(this.app.workspace.getActiveFile()));
+				return true;
+			},
+		});
+
 		this.addCommand({
 			id: "start-timer",
 			name: "Start timer…",
@@ -145,6 +184,99 @@ export default class StudyRoadmapPlugin extends Plugin {
 			}),
 		);
 		this.registerEvent(vault.on("rename", (file, oldPath) => void sync.onRename(file, oldPath)));
+
+		// Panel refreshes.
+		this.registerEvent(this.app.workspace.on("file-open", () => this.followActiveFile()));
+		this.registerEvent(metadataCache.on("changed", () => this.refreshPanel()));
+		this.registerEvent(
+			vault.on("modify", (file) => {
+				if (file === this.panelCanvas) this.refreshPanel();
+			}),
+		);
+		this.registerEvent(vault.on("rename", () => this.refreshPanel()));
+		this.registerEvent(
+			vault.on("delete", (file) => {
+				if (file === this.panelCanvas) this.panelCanvas = null;
+				this.refreshPanel();
+			}),
+		);
+	}
+
+	/** Points the panel at the active file's area canvas, if it has one; otherwise keeps the current one. */
+	private followActiveFile() {
+		if (!this.sync) return;
+		const canvas = canvasForFile(this.app, this.app.workspace.getActiveFile(), this.settings.rootFolder, this.sync);
+		if (canvas && canvas !== this.panelCanvas) {
+			this.panelCanvas = canvas;
+			this.refreshPanel();
+		}
+	}
+
+	private async rebuildPanel() {
+		this.panelModel.set(
+			await buildPanelState({
+				app: this.app,
+				settings: this.settings,
+				sync: this.sync,
+				steps: this.steps,
+				store: this.store,
+				registry: this.registry,
+				timer: this.timer?.current ?? null,
+				canvas: this.panelCanvas,
+			}),
+		);
+	}
+
+	private panelActions(): PanelActions {
+		const fileAt = (path: string) => this.app.vault.getFileByPath(path);
+		return {
+			start: (path) => {
+				const file = fileAt(path);
+				if (file) void this.timer?.startOn(file);
+			},
+			togglePause: () => void this.timer?.togglePause(),
+			stop: () => this.timer?.requestStop(),
+			open: (path) => {
+				const file = fileAt(path);
+				if (file) void this.app.workspace.getLeaf(false).openFile(file);
+			},
+			setStatus: (path, status: Status) => {
+				const file = fileAt(path);
+				if (file) void this.steps.setStatus(file, status);
+			},
+			logTime: (stepId) => this.openManualEntry(stepId),
+		};
+	}
+
+	async openPanel() {
+		const { workspace } = this.app;
+		let leaf = workspace.getLeavesOfType(PANEL_VIEW_TYPE)[0];
+		if (!leaf) {
+			const right = workspace.getRightLeaf(false);
+			if (!right) return;
+			await right.setViewState({ type: PANEL_VIEW_TYPE, active: true });
+			leaf = right;
+		}
+		await workspace.revealLeaf(leaf);
+		this.refreshPanel();
+	}
+
+	/** Manual entry over every step, labeled with its area; preselects the given step. */
+	private openManualEntry(preselected: string | null) {
+		const timer = this.timer;
+		if (!timer) return;
+		const options = [...this.steps.all().entries()]
+			.map(([id, file]) => {
+				const area = this.registry?.get(id)?.area;
+				const areaName = area ? area.slice(area.lastIndexOf("/") + 1) : null;
+				return { id, title: areaName ? `${file.basename} (${areaName})` : file.basename };
+			})
+			.sort((x, y) => x.title.localeCompare(y.title));
+		if (options.length === 0) {
+			new Notice("No roadmap steps yet. Place notes on an area canvas.");
+			return;
+		}
+		new ManualEntryModal(this.app, options, preselected, (session) => timer.addSession(session)).open();
 	}
 
 	/** A file that fails to parse pauses that feature instead of being overwritten. */

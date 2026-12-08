@@ -1,5 +1,5 @@
 import { App, Notice, TFile } from "obsidian";
-import { createSession } from "../core/session";
+import { createSession, NewSession } from "../core/session";
 import type { StepRegistry } from "../core/step-registry";
 import { formatElapsed, parseIso } from "../core/time";
 import { elapsedSeconds, isRunning, pause, resume, start, stop, TimerState, Transition } from "../core/timer";
@@ -32,8 +32,34 @@ export class TimerController {
 		this.render();
 	}
 
+	private listeners = new Set<() => void>();
+
 	get current(): TimerState {
 		return this.state;
+	}
+
+	/** Subscribes to timer and session changes. Returns an unsubscribe function. */
+	onChange(listener: () => void): () => void {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+
+	/** Stores a manually logged session. Returns false (after a notice) if it could not be saved. */
+	async addSession(input: NewSession): Promise<boolean> {
+		try {
+			await this.store.add(createSession(input));
+			await this.steps.refreshTimeSpent(input.stepId, this.store.all());
+		} catch (e) {
+			console.error("[study-roadmap] could not add session:", e);
+			new Notice(`Study Roadmap: could not save the session (${(e as Error).message}).`);
+			return false;
+		}
+		this.notify();
+		return true;
+	}
+
+	private notify(): void {
+		for (const listener of this.listeners) listener();
 	}
 
 	async startOn(file: TFile): Promise<void> {
@@ -86,6 +112,7 @@ export class TimerController {
 			return false;
 		}
 		this.render();
+		this.notify();
 		return true;
 	}
 
