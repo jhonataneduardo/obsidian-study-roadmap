@@ -35,6 +35,18 @@ export class RoadmapSync {
 		return file instanceof TFile && file.extension === "canvas" && areaOf(file.path, this.root) !== null;
 	}
 
+	/** Step notes (with a roadmap-id) placed on a canvas, in canvas order. */
+	async stepsOnCanvas(canvas: TFile): Promise<TFile[]> {
+		try {
+			const paths = markdownFileNodes(parseCanvas(await this.app.vault.cachedRead(canvas)));
+			return paths
+				.map((p) => this.app.vault.getFileByPath(p))
+				.filter((f): f is TFile => f !== null && readStepId(this.app.metadataCache.getFileCache(f)?.frontmatter) !== null);
+		} catch {
+			return [];
+		}
+	}
+
 	async syncAll(): Promise<void> {
 		for (const canvas of this.areaCanvases()) await this.syncCanvas(canvas);
 	}
