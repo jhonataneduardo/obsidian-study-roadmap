@@ -47,6 +47,7 @@ Plugin do Obsidian para organizar estudos em roadmaps (canvas) por área, com ti
   - Horários em ISO com offset. A sessão vai para o arquivo do mês em que **começou**; sessões que cruzam meia-noite não são divididas.
 - Modal de histórico por etapa: editar início/fim/nota, apagar sessão. `time-spent` é recalculado após cada alteração.
 - Sessões de notas apagadas **permanecem** no log e contam no total da área como "etapas removidas".
+- **Registro de etapas:** `Roadmaps/.time-log/steps.json` mapeia `roadmap-id → { area, title }` (pasta da área + último título conhecido). Atualizado sempre que o plugin vê uma etapa (só grava se algo mudou) e quando uma pasta de área é renomeada. É o que permite atribuir à área, e nomear, o tempo de etapas cujas notas foram apagadas.
 
 ## UI
 
