@@ -1,0 +1,9 @@
+{
+  "id": "study-roadmap",
+  "name": "Study Roadmap",
+  "version": "0.0.1",
+  "minAppVersion": "1.5.0",
+  "description": "Study roadmaps on Obsidian Canvas with per-step time tracking.",
+  "author": "",
+  "isDesktopOnly": true
+}
