@@ -1,7 +1,7 @@
-import { App, FuzzySuggestModal, Modal, Setting, TFile } from "obsidian";
-import { buildManualSession } from "../core/manual-entry";
-import type { NewSession } from "../core/session";
-import { formatDuration, toLocalIso } from "../core/time";
+import { App, ButtonComponent, FuzzySuggestModal, Modal, Setting, TFile } from "obsidian";
+import { buildEditedSession, buildManualSession, toDatetimeLocalValue } from "../core/manual-entry";
+import { sessionSeconds, type NewSession, type Session } from "../core/session";
+import { formatDuration, toLocalIso, type TimeFormat } from "../core/time";
 
 /** Asks for an optional note when stopping the timer. Esc cancels (timer keeps running). */
 export class StopTimerModal extends Modal {
@@ -311,4 +311,127 @@ function formatRange(startIso: string, endIso: string): string {
 	return `${start.toLocaleDateString()} ${start.toLocaleTimeString([], time)} – ${
 		sameDay ? "" : end.toLocaleDateString() + " "
 	}${end.toLocaleTimeString([], time)}`;
+}
+
+export interface HistoryActions {
+	sessions(): Session[];
+	/** Saves an edit (the caller checks overlaps). Resolves false to stay in edit mode. */
+	save(session: Session): Promise<boolean>;
+	remove(session: Session): Promise<boolean>;
+}
+
+/** A step's sessions, newest first, each editable (start, end, note) or deletable. */
+export class SessionHistoryModal extends Modal {
+	private editing: string | null = null;
+	private confirmingDelete: string | null = null;
+
+	constructor(
+		app: App,
+		private readonly stepTitle: string,
+		private readonly timeFormat: TimeFormat,
+		private readonly actions: HistoryActions,
+	) {
+		super(app);
+	}
+
+	onOpen() {
+		this.modalEl.addClass("sr-history-modal");
+		this.render();
+	}
+
+	private render() {
+		const { contentEl } = this;
+		contentEl.empty();
+		const sessions = this.actions.sessions().reverse();
+		const total = sessions.reduce((sum, s) => sum + sessionSeconds(s), 0);
+		this.setTitle(`History: ${this.stepTitle}`);
+		contentEl.createEl("p", {
+			cls: "sr-muted",
+			text: `${sessions.length} session${sessions.length === 1 ? "" : "s"} · ${formatDuration(total, this.timeFormat)}`,
+		});
+		if (sessions.length === 0) {
+			contentEl.createEl("p", { text: "No time logged on this step yet." });
+			return;
+		}
+		const list = contentEl.createEl("ul", { cls: "sr-history" });
+		for (const s of sessions) {
+			const li = list.createEl("li", { cls: "sr-history-row" });
+			if (this.editing === s.id) this.renderEditor(li, s);
+			else this.renderRow(li, s);
+		}
+	}
+
+	private renderRow(li: HTMLElement, s: Session) {
+		const info = li.createDiv({ cls: "sr-history-info" });
+		const line = info.createDiv({ cls: "sr-history-line" });
+		line.createSpan({ cls: "sr-history-when", text: formatRange(s.start, s.end) });
+		line.createSpan({ cls: "sr-history-dur", text: formatDuration(sessionSeconds(s), this.timeFormat) });
+		line.createSpan({ cls: `sr-badge sr-badge-${s.source}`, text: s.source });
+		if (s.note) info.createDiv({ cls: "sr-history-note", text: s.note });
+
+		const buttons = li.createDiv({ cls: "sr-history-buttons" });
+		new ButtonComponent(buttons)
+			.setIcon("pencil")
+			.setTooltip("Edit")
+			.onClick(() => {
+				this.editing = s.id;
+				this.confirmingDelete = null;
+				this.render();
+			});
+		const del = new ButtonComponent(buttons);
+		if (this.confirmingDelete === s.id) {
+			del.setButtonText("Delete?").setWarning().onClick(async () => {
+				if (await this.actions.remove(s)) {
+					this.confirmingDelete = null;
+					this.render();
+				}
+			});
+		} else {
+			del.setIcon("trash-2").setTooltip("Delete").onClick(() => {
+				this.confirmingDelete = s.id;
+				this.render();
+			});
+		}
+	}
+
+	private renderEditor(li: HTMLElement, s: Session) {
+		li.addClass("is-editing");
+		let start = toDatetimeLocalValue(s.start);
+		let end = toDatetimeLocalValue(s.end);
+		let note = s.note ?? "";
+
+		const field = (label: string, value: string, onChange: (v: string) => void, type = "datetime-local") => {
+			const row = li.createDiv({ cls: "sr-history-field" });
+			row.createEl("label", { text: label });
+			const input = row.createEl("input", { type, value });
+			if (type === "datetime-local") input.step = "1";
+			input.addEventListener("input", () => onChange(input.value));
+			return input;
+		};
+		field("Start", start, (v) => (start = v));
+		field("End", end, (v) => (end = v));
+		field("Note", note, (v) => (note = v), "text").placeholder = "Optional";
+		const error = li.createEl("p", { cls: "mod-warning" });
+
+		const buttons = li.createDiv({ cls: "sr-history-buttons" });
+		new ButtonComponent(buttons).setButtonText("Cancel").onClick(() => {
+			this.editing = null;
+			this.render();
+		});
+		new ButtonComponent(buttons)
+			.setButtonText("Save")
+			.setCta()
+			.onClick(async () => {
+				const result = buildEditedSession(s, start, end, note, new Date());
+				if (typeof result === "string") return error.setText(result);
+				if (await this.actions.save(result)) {
+					this.editing = null;
+					this.render();
+				}
+			});
+	}
+
+	onClose() {
+		this.contentEl.empty();
+	}
 }

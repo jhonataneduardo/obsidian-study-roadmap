@@ -1,5 +1,5 @@
 import { App, Notice, TFile } from "obsidian";
-import { createSession, NewSession } from "../core/session";
+import { createSession, NewSession, Session } from "../core/session";
 import type { StepRegistry } from "../core/step-registry";
 import { formatElapsed, parseIso } from "../core/time";
 import { elapsedSeconds, isRunning, pause, resume, start, stop, TimerState, Transition } from "../core/timer";
@@ -27,8 +27,6 @@ export class TimerController {
 		private readonly persist: (state: TimerState) => Promise<void>,
 		private readonly statusBarEl: HTMLElement,
 	) {
-		statusBarEl.addClass("mod-clickable");
-		statusBarEl.addEventListener("click", () => void this.togglePause());
 		this.render();
 	}
 
@@ -52,6 +50,36 @@ export class TimerController {
 		} catch (e) {
 			console.error("[study-roadmap] could not add session:", e);
 			new Notice(`Study Roadmap: could not save the session (${(e as Error).message}).`);
+			return false;
+		}
+		this.notify();
+		return true;
+	}
+
+	/** Replaces a stored session (edited in the history modal). */
+	async updateSession(session: Session): Promise<boolean> {
+		return this.changeStored(session.stepId, () => this.store.update(session));
+	}
+
+	async removeSession(session: Session): Promise<boolean> {
+		return this.changeStored(session.stepId, () => this.store.remove(session.id));
+	}
+
+	sessionsFor(stepId: string): Session[] {
+		return this.store.forStep(stepId);
+	}
+
+	allSessions(): Session[] {
+		return this.store.all();
+	}
+
+	private async changeStored(stepId: string, change: () => Promise<void>): Promise<boolean> {
+		try {
+			await change();
+			await this.steps.refreshTimeSpent(stepId, this.store.all());
+		} catch (e) {
+			console.error("[study-roadmap] could not change session:", e);
+			new Notice(`Study Roadmap: could not save the change (${(e as Error).message}).`);
 			return false;
 		}
 		this.notify();

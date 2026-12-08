@@ -110,3 +110,14 @@ export function uniquePath(folder: string, base: string, ext: string, exists: (p
 export function newStepContent(id: string): string {
 	return `---\n${FM.id}: ${id}\n${FM.status}: todo\n---\n\n`;
 }
+
+/** Validates the roadmaps folder setting. Returns an error message or null. */
+export function validateRootFolder(value: string): string | null {
+	const path = value.trim().replace(/^\/+|\/+$/g, "");
+	if (path === "") return "Enter a folder (it can be nested, like Study/Roadmaps).";
+	if (path.split("/").some((part) => part.startsWith(".") || part.trim() === "")) {
+		return "Folder names cannot be empty or start with a dot.";
+	}
+	if (/[\\:*?"<>|#^[\]]/.test(path)) return 'Folder names cannot contain \\ : * ? " < > | # ^ [ ]';
+	return null;
+}

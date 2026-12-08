@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { areaOf, basename, ensureStepFrontmatter, readStatus, readStepId, stepArea } from "../src/core/step";
+import {
+	areaOf,
+	basename,
+	ensureStepFrontmatter,
+	readStatus,
+	readStepId,
+	stepArea,
+	validateRootFolder,
+} from "../src/core/step";
 
 describe("readStatus", () => {
 	it("reads known statuses", () => {
@@ -90,5 +98,15 @@ describe("basename", () => {
 		["a/v1.2 notes.md", "v1.2 notes"],
 	])("%s → %s", (path, name) => {
 		expect(basename(path)).toBe(name);
+	});
+});
+
+
+describe("validateRootFolder", () => {
+	it.each(["Roadmaps", "Study/Roadmaps", "/Estudos/", "Área de estudo"])("accepts %j", (v) => {
+		expect(validateRootFolder(v)).toBeNull();
+	});
+	it.each(["", "  ", "/", ".hidden", "a/.b", "a//b", "a:b", "x#y"])("rejects %j", (v) => {
+		expect(validateRootFolder(v)).not.toBeNull();
 	});
 });

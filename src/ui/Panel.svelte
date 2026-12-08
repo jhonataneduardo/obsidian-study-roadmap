@@ -105,9 +105,14 @@
 							<button class="sr-step-title clickable-icon" onclick={() => actions.open(step.path)} title={step.counted ? step.title : `${step.title} (counted in another area)`}>
 								{step.title}
 							</button>
-							<span class="sr-step-time" class:is-over={step.estimateSeconds !== null && secs > step.estimateSeconds}>
-								{fmt(secs)}{#if step.estimateSeconds !== null}<span class="sr-muted"> / {fmt(step.estimateSeconds)}</span>{/if}
-							</span>
+							<button
+								class="sr-step-time clickable-icon"
+								class:is-over={step.estimateSeconds !== null && secs > step.estimateSeconds}
+								onclick={() => actions.showHistory(step.id, step.title)}
+								title="Session history"
+							>
+								{fmt(secs)}{#if step.estimateSeconds !== null}<span class="sr-muted">&nbsp;/ {fmt(step.estimateSeconds)}</span>{/if}
+							</button>
 							{#if $model.trackingAvailable}
 								<button
 									class="clickable-icon sr-play"

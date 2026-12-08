@@ -1,0 +1,72 @@
+/* Study Roadmap: session history modal */
+.sr-history-modal .sr-muted {
+	color: var(--text-muted);
+}
+.sr-history {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+.sr-history-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-2) 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.sr-history-row.is-editing {
+	flex-direction: column;
+	align-items: stretch;
+}
+.sr-history-info {
+	flex: 1;
+	min-width: 0;
+}
+.sr-history-line {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+	align-items: baseline;
+}
+.sr-history-dur {
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--font-semibold);
+}
+.sr-history-note {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+.sr-badge {
+	font-size: var(--font-ui-smaller);
+	padding: 0 var(--size-4-1);
+	border-radius: var(--radius-s);
+	background: var(--background-modifier-hover);
+	color: var(--text-muted);
+}
+.sr-badge-manual {
+	color: var(--color-orange);
+}
+.sr-history-buttons {
+	display: flex;
+	gap: var(--size-4-1);
+	justify-content: flex-end;
+}
+.sr-history-field {
+	display: grid;
+	grid-template-columns: 4em 1fr;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+/* Settings: status color swatch */
+.sr-swatch {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	border-radius: 50%;
+	margin-right: var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+}
+.sr-swatch.is-none {
+	background: repeating-linear-gradient(45deg, transparent 0 3px, var(--background-modifier-border) 3px 4px) !important;
+}
